@@ -1,0 +1,78 @@
+// Report days and displayed times use the backend's REPORT_TIMEZONE (default New York),
+// not the browser's zone. loadPublicConfig() replaces this when /api/health answers.
+let reportTz = 'America/New_York';
+
+export function reportTimezone() {
+  return reportTz;
+}
+
+export function setReportTimezone(tz: string) {
+  if (tz) reportTz = tz;
+}
+
+export function labelize(value: string | null | undefined) {
+  if (!value) return '';
+  return value.replace(/[_-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+const ISO_STAMP = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g;
+
+export function humanizeText(text: string) {
+  return text.replace(ISO_STAMP, (stamp) => {
+    const parsed = new Date(stamp);
+    return Number.isNaN(parsed.getTime()) ? stamp : formatDateTime(stamp);
+  });
+}
+
+/** Calendar date (YYYY-MM-DD) in the report time zone. */
+export function zonedISO(date = new Date(), timeZone = reportTz) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/** Noon UTC on today's calendar date in the report time zone, so day maths stay on that date. */
+export function zonedToday() {
+  const [year, month, day] = zonedISO().split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day, 12));
+}
+
+export function age(iso: string, now = Date.now()) {
+  const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} h`;
+  return `${Math.round(hours / 24)} d`;
+}
+
+export function hoursSince(iso: string, now = Date.now()) {
+  return (now - new Date(iso).getTime()) / 3600_000;
+}
+
+export function formatDateTime(iso: string) {
+  return new Date(iso).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: reportTz,
+  });
+}
+
+export function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: reportTz });
+}
+
+// Full date (Reda, Nov): a "Joined" column is ambiguous without the year, so show all of it.
+export function formatFullDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: reportTz });
+}
+
+export function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+}
+

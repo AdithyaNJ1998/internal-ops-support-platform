@@ -1,0 +1,41 @@
+/* Fix tools page. Uses the shared colour variables from index.css. */
+.fix-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 1000px) { .fix-grid { grid-template-columns: 1fr; } }
+.fix-card { display: flex; flex-direction: column; gap: 12px; }
+.fix-card h3 { margin: 0; }
+.fix-pick { display: flex; flex-direction: column; gap: 6px; }
+.fix-pick-row { display: flex; gap: 8px; }
+.fix-pick-row input { flex: 1; min-width: 0; padding: 9px 12px; border: 1px solid var(--input-border, var(--border)); border-radius: 8px; }
+.fix-matches { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; max-height: 180px; overflow-y: auto; }
+.fix-matches li + li { border-top: 1px solid var(--border); }
+.fix-matches button { width: 100%; padding: 8px 12px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.fix-matches button:hover { background: var(--bg); }
+.fix-compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .fix-compare { grid-template-columns: 1fr; } }
+.fix-account { padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
+.fix-account--keep { border-color: var(--primary); }
+.fix-account--close { border-style: dashed; }
+.fix-account dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 8px 0 0; font-size: 13px; }
+.fix-account dt { color: var(--muted); }
+.fix-account dd { margin: 0; overflow-wrap: anywhere; }
+.fix-warn { margin: 0; padding: 10px 12px; border-radius: 8px; background: #FFF1CF; color: #7A5200; font-size: 14px; }
+.fix-done { margin: 0; padding: 10px 12px; border-radius: 8px; background: #E3F1E6; color: #1F6B31; font-size: 14px; }
+.fix-card textarea { width: 100%; padding: 9px 12px; border: 1px solid var(--input-border, var(--border)); border-radius: 8px; font: inherit; }
+.fix-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Fix tools card on the ticket page (components/TicketFixTools.tsx) */
+.tft { display: flex; flex-direction: column; gap: 10px; }
+.tft h3 { margin: 0; }
+.tft-head { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.tft-list, .tft-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tft-list li { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.tft-list li.is-open { border-color: var(--primary); }
+.tft-tool { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; border: 0; background: none; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tft-tool:hover { background: var(--bg); }
+.tft-form { display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+.tft-form p { margin: 0; }
+.tft-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.tft-field input, .tft-field select, .tft-field textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--input-border, var(--border)); border-radius: 8px; font: inherit; font-weight: 400; }
+.tft-more summary { cursor: pointer; font-weight: 600; font-size: 14px; padding: 4px 0; }
+.tft-more .tft-list { margin-top: 6px; }
+.tft-recent li { padding-left: 10px; border-left: 3px solid var(--border); overflow-wrap: anywhere; }

@@ -1,0 +1,16 @@
+# Render static site for the admin portal and customer ticket pages.
+services:
+  - type: web
+    name: voushify-admin-portal
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE
+        sync: false          # e.g. https://voushify-admin-api.onrender.com/api
+      - key: VITE_VOUSHIFY_SIGNIN_URL
+        sync: false          # optional: leave empty to use the backend's mock sign-in page
