@@ -1,50 +1,56 @@
-# Render Blueprint for the InternalOps backend (FastAPI + Postgres).
-# One free web service and one free Postgres database, both in Oregon.
+# Render blueprint for the Internal Ops Support Platform API and its Postgres database.
+# The React app is deployed separately on Vercel (see frontend/vercel.json and the README).
+# ENV=staging keeps the demo staff logins and the bundled mock Voushify. A real production
+# cutover sets ENV=production, points VOUSHIFY_API_BASE_URL at the real ops API, and runs
+# `python scripts/setup_db.py --no-demo` instead of the demo seed.
 services:
   - type: web
     name: internal-ops-api
     runtime: python
-    plan: free
-    region: oregon
+    rootDir: backend
+    plan: starter
     buildCommand: pip install -r requirements.txt
-    # setup_db.py is idempotent: it creates or upgrades the schema, seeds reference data, and loads
-    # the demo data only if it is not there yet. It never drops anything. Then the API starts.
-    startCommand: python scripts/setup_db.py && uvicorn main:app --host 0.0.0.0 --port $PORT
+    preDeployCommand: python scripts/setup_db.py
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers
     healthCheckPath: /api/health
-    autoDeployTrigger: commit
+    disk:
+      name: ticket-images
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.5
-      # Needed only so setup_db.py will set the demo login password. DEV_AUTH_ENABLED stays false,
-      # so the X-Dev-User-Id header bypass is off. Set ENV=production and remove the demo data
-      # for anything real.
       - key: ENV
-        value: dev
-      - key: DEV_AUTH_ENABLED
-        value: "false"
+        value: staging
+      - key: PYTHON_VERSION
+        value: "3.12.7"
       - key: DATABASE_URL
         fromDatabase:
           name: internal-ops-db
           property: connectionString
       - key: JWT_SECRET
         generateValue: true
-      # Operator sets this in the Render dashboard when the Blueprint is created.
-      - key: DEMO_PASSWORD
-        sync: false
-      # Comma separated browser origins, for example the frontend URL. Operator sets it.
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
       - key: CORS_ORIGINS
         sync: false
-      # The free plan has no persistent disk, so uploaded attachments vanish on restart or redeploy.
-      - key: UPLOAD_DIR
-        value: /tmp/uploads
-      - key: DB_POOL_MAX
-        value: "5"
+      - key: CORS_ORIGIN_REGEX
+        value: https://.*\.vercel\.app
+      - key: SUPPORT_APP_URL
+        sync: false
+      - key: VOUSHIFY_API_BASE_URL
+        value: inprocess
+      - key: VOUSHIFY_API_KEY
+        generateValue: true
+      - key: SERVE_MOCK_VOUSHIFY
+        value: "true"
+      - key: AUTO_ASSIGN
+        value: "true"
+      - key: REPORTED_VOUSH_TICKETS
+        value: "true"
+      - key: REPORT_TIMEZONE
+        value: America/New_York
+      - key: INBOUND_EMAIL_SECRET
+        generateValue: true
 
 databases:
   - name: internal-ops-db
-    plan: free
-    region: oregon
-    databaseName: internal_ops
-    user: internal_ops
-    # Private network only. Remove this line (or add your IP) to connect from your own computer.
-    ipAllowList: []
+    plan: basic-256mb

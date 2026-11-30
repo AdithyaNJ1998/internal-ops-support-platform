@@ -1,23 +1,24 @@
-# secrets and local config
+# secrets — never commit real environment files
 .env
 .env.*
 !.env.example
 
-# python
-__pycache__/
-*.pyc
-.pytest_cache/
-.venv/
-venv/
+# frontend
+frontend/node_modules
+frontend/dist
+frontend/dist-ssr
 
-# local files
-uploads/
+# backend
+backend/__pycache__/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/.venv/
+backend/venv/
+backend/uploads/
+
+# local
 *.log
-
-# editors / OS
 .DS_Store
-.idea/
-.vscode/
-*.pem
-*.key
-service-account*.json
+.idea
+.vscode/*
+!.vscode/extensions.json
