@@ -22,7 +22,8 @@ from categories import load_all
 from config import report_tz_name
 from database import transaction
 from deps import Staff, require
-from permissions import owner_roles
+from format import format_duration_hours
+from permissions import owner_roles, role_label
 
 router = APIRouter(prefix="/api/staff/reports", tags=["Reports"])
 
@@ -98,6 +99,8 @@ def _clean(r: dict) -> dict:
     r = dict(r)
     if r.get("avg_resolve_hours") is not None:
         r["avg_resolve_hours"] = float(r["avg_resolve_hours"])
+    if r.get("role") is not None:
+        r["role_label"] = role_label(r["role"])
     rated = r["thumbs_up"] + r["thumbs_down"]
     r["satisfaction"] = round(100 * r["thumbs_up"] / rated) if rated else None
     return r
@@ -128,17 +131,17 @@ def export(group: str = Query(pattern="^(agent|category)$"), date_from: date | N
     buf = io.StringIO()
     w = csv.writer(buf)
     sat = lambda r: "" if r["satisfaction"] is None else r["satisfaction"]  # noqa: E731
-    hrs = lambda r: "" if r["avg_resolve_hours"] is None else r["avg_resolve_hours"]  # noqa: E731
+    hrs = lambda r: "" if r["avg_resolve_hours"] is None else format_duration_hours(r["avg_resolve_hours"])  # noqa: E731
     if group == "agent":
         w.writerow(["From", "To", "Staff member", "Role", "Tickets assigned", "Tickets resolved", "Reopened after resolving",
-                    "Avg hours to resolve", "Thumbs up", "Thumbs down", "Satisfaction %", "Public replies", "Internal notes",
+                    "Avg time to resolve", "Thumbs up", "Thumbs down", "Satisfaction %", "Public replies", "Internal notes",
                     "Open now"])
         for r in d["by_agent"]:
-            w.writerow([d["date_from"], d["date_to"], r["name"], r["role"], r["assigned"], r["resolved"], r["reopened"],
+            w.writerow([d["date_from"], d["date_to"], r["name"], r.get("role_label") or r["role"], r["assigned"], r["resolved"], r["reopened"],
                         hrs(r), r["thumbs_up"], r["thumbs_down"], sat(r), r["replies"], r["notes"], r["open_now"]])
     else:
         w.writerow(["From", "To", "Category", "Group", "Tickets created", "Tickets resolved", "Reopened after resolving",
-                    "Open now", "Avg hours to resolve", "Thumbs up", "Thumbs down", "Satisfaction %"])
+                    "Open now", "Avg time to resolve", "Thumbs up", "Thumbs down", "Satisfaction %"])
         for r in d["by_category"]:
             w.writerow([d["date_from"], d["date_to"], r["label"], r["group_label"], r["created"], r["resolved"],
                         r["reopened"], r["open_now"], hrs(r), r["thumbs_up"], r["thumbs_down"], sat(r)])

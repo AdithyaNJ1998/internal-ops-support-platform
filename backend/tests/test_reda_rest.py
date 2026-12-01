@@ -61,10 +61,18 @@ def test_reports_by_agent_and_category(client, api):
     d = client.get("/api/staff/reports", headers=api.staff("ava.agent")).json()
     mia = next(a for a in d["by_agent"] if a["name"] == "Mia Manager")
     assert (mia["resolved"], mia["thumbs_up"], mia["satisfaction"]) == (1, 1, 100)
+    assert mia["role"] == "manager" and mia["role_label"] == "Manager"
     billing = next(c for c in d["by_category"] if c["key"] == "billing")
     assert billing["created"] >= 1 and (billing["resolved"], billing["thumbs_up"]) == (1, 1)
     assert d["can_export"] is False
     assert client.get("/api/staff/reports?date_from=2026-02-01&date_to=2026-01-01", headers=api.staff("ava.agent")).status_code == 422
+
+
+def test_reports_role_label_for_agent_types(client, api, db):
+    db.execute("UPDATE staff SET role = 'it_agent' WHERE email = 'ava.agent@voushify.com'")
+    d = client.get("/api/staff/reports", headers=api.staff("mia.manager")).json()
+    ava = next(a for a in d["by_agent"] if a["name"] == "Ava Agent")
+    assert ava["role"] == "it_agent" and ava["role_label"] == "IT agent"
 
 
 def test_reports_permission_and_csv(client, api, db):
@@ -76,7 +84,9 @@ def test_reports_permission_and_csv(client, api, db):
     for group, col in (("agent", "Staff member"), ("category", "Category")):
         r = client.get(f"/api/staff/reports/export.csv?group={group}", headers=api.staff("sam.superadmin"))
         assert r.status_code == 200 and f"report-by-{group}" in r.headers["content-disposition"]
-        assert col in next(csv.reader(io.StringIO(r.text)))
+        header = next(csv.reader(io.StringIO(r.text)))
+        assert col in header and "Avg time to resolve" in header
+        assert "Avg hours to resolve" not in header
 
 
 # ---- Upgrade to Pro -----------------------------------------------------------------------------

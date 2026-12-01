@@ -12,7 +12,6 @@ BEGIN
           'A public voush calls me a scammer. Please review it.', now() - interval '3 days', now() - interval '3 days')
   RETURNING id INTO t;
   INSERT INTO ticket_events (ticket_id, kind, new_value, created_at) VALUES (t, 'created', 'open', now() - interval '3 days');
-  INSERT INTO ticket_messages (ticket_id, author_type, body, created_at) VALUES (t, 'user', 'A public voush calls me a scammer. Please review it.', now() - interval '3 days');
 
   INSERT INTO tickets (customer_user_id, customer_email, customer_name, topic, subject, description, status, owner_id, created_at, updated_at)
   VALUES ('u_1003', 'sara.kim@example.com', 'Sara Kim', 'voush_requests', 'A restricted voush shows the wrong name',
@@ -20,7 +19,6 @@ BEGIN
   RETURNING id INTO t;
   INSERT INTO ticket_events (ticket_id, kind, new_value, created_at) VALUES (t, 'created', 'open', now() - interval '2 days');
   INSERT INTO ticket_events (ticket_id, staff_id, kind, new_value, created_at) VALUES (t, mia, 'owner_changed', 'Ava Agent', now() - interval '1 day');
-  INSERT INTO ticket_messages (ticket_id, author_type, body, created_at) VALUES (t, 'user', 'My mentor''s restricted voush shows an old name. Can you check?', now() - interval '2 days');
   INSERT INTO ticket_messages (ticket_id, author_type, staff_id, visibility, body, created_at) VALUES (t, 'ops', ava, 'internal', 'Need consent to read the restricted voush.', now() - interval '1 day');
 
   INSERT INTO tickets (customer_user_id, customer_email, customer_name, topic, subject, description, status, owner_id, created_at, updated_at, resolved_at, reopen_count)
@@ -28,7 +26,6 @@ BEGIN
           'I see two charges for my Basic plan.', 'resolved', mia, now() - interval '6 days', now() - interval '4 days', now() - interval '4 days', 1)
   RETURNING id INTO t;
   INSERT INTO ticket_events (ticket_id, kind, new_value, created_at) VALUES (t, 'created', 'open', now() - interval '6 days');
-  INSERT INTO ticket_messages (ticket_id, author_type, body, created_at) VALUES (t, 'user', 'I see two charges for my Basic plan.', now() - interval '6 days');
   INSERT INTO ticket_messages (ticket_id, author_type, staff_id, body, created_at) VALUES (t, 'ops', mia, 'We refunded the duplicate charge.', now() - interval '4 days');
 
   INSERT INTO tickets (customer_user_id, customer_email, customer_name, topic, subject, description, status, created_at, updated_at)
@@ -36,5 +33,4 @@ BEGIN
           'The reset link says expired every time.', 'waiting_on_user', now() - interval '1 day', now() - interval '5 hours')
   RETURNING id INTO t;
   INSERT INTO ticket_events (ticket_id, kind, new_value, created_at) VALUES (t, 'created', 'open', now() - interval '1 day');
-  INSERT INTO ticket_messages (ticket_id, author_type, body, created_at) VALUES (t, 'user', 'The reset link says expired every time.', now() - interval '1 day');
 END $$;

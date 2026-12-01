@@ -35,12 +35,24 @@ export function zonedToday() {
   return new Date(Date.UTC(year, month - 1, day, 12));
 }
 
+/** Readable duration: "10 min", "1 hr", "10.4 hrs", "1 day", "12.5 days". */
+export function formatDurationHours(hours: number | null | undefined) {
+  if (hours == null || Number.isNaN(Number(hours))) return '-';
+  const h = Math.max(0, Number(hours));
+  const mins = Math.round(h * 60);
+  if (mins < 60) return mins === 1 ? '1 min' : `${mins} min`;
+  const hoursRounded = Math.round(h * 10) / 10;
+  if (hoursRounded < 24) {
+    if (hoursRounded === 1) return '1 hr';
+    return Number.isInteger(hoursRounded) ? `${hoursRounded} hrs` : `${hoursRounded.toFixed(1)} hrs`;
+  }
+  const days = Math.round((h / 24) * 10) / 10;
+  if (days === 1) return '1 day';
+  return Number.isInteger(days) ? `${days} days` : `${days.toFixed(1)} days`;
+}
+
 export function age(iso: string, now = Date.now()) {
-  const mins = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60000));
-  if (mins < 60) return `${mins} min`;
-  const hours = Math.round(mins / 60);
-  if (hours < 48) return `${hours} h`;
-  return `${Math.round(hours / 24)} d`;
+  return formatDurationHours((now - new Date(iso).getTime()) / 3600_000);
 }
 
 export function hoursSince(iso: string, now = Date.now()) {
@@ -59,7 +71,7 @@ export function formatDateTime(iso: string) {
 }
 
 export function formatDate(iso: string) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: reportTz });
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: reportTz });
 }
 
 // Full date (Reda, Nov): a "Joined" column is ambiguous without the year, so show all of it.
@@ -76,3 +88,10 @@ export function initials(name: string) {
     .toUpperCase();
 }
 
+/** Hide the first conversation message when it repeats the ticket description. */
+export function withoutOpeningCopy<T extends { type?: string; body?: string }>(description: string, timeline: T[]) {
+  const desc = description.trim();
+  const first = timeline.find((item) => item.type !== 'event');
+  if (!first || (first.body ?? '').trim() !== desc) return timeline;
+  return timeline.filter((item) => item !== first);
+}
