@@ -2,7 +2,7 @@
 
 
 def format_duration_hours(hours) -> str:
-    """Readable duration: '10 min', '1 hr', '10.4 hrs', '1 day', '12.5 days'."""
+    """Readable duration: '10 min', '1 hr', '10.4 hrs', '1 day', '12 days'. 24h and over is whole days."""
     if hours is None:
         return "-"
     try:
@@ -22,9 +22,5 @@ def format_duration_hours(hours) -> str:
         if hours_rounded == int(hours_rounded):
             return f"{int(hours_rounded)} hrs"
         return f"{hours_rounded:.1f} hrs"
-    days = round(h / 24, 1)
-    if days == 1:
-        return "1 day"
-    if days == int(days):
-        return f"{int(days)} days"
-    return f"{days:.1f} days"
+    days = int(h // 24)
+    return "1 day" if days == 1 else f"{days} days"
