@@ -15,10 +15,14 @@ describe('formatDurationHours', () => {
     expect(formatDurationHours(10.4)).toBe('10.4 hrs');
     expect(formatDurationHours(23.9)).toBe('23.9 hrs');
     expect(formatDurationHours(24)).toBe('1 day');
-    expect(formatDurationHours(25.6)).toBe('1 day');
-    expect(formatDurationHours(47.9)).toBe('1 day');
+    expect(formatDurationHours(25)).toBe('1 day 1 hr');
+    expect(formatDurationHours(25.6)).toBe('1 day 2 hrs');
+    expect(formatDurationHours(43.2)).toBe('1 day 19 hrs');
+    expect(formatDurationHours(47.9)).toBe('2 days');
     expect(formatDurationHours(48)).toBe('2 days');
-    expect(formatDurationHours(300)).toBe('12 days');
+    expect(formatDurationHours(49)).toBe('2 days 1 hr');
+    expect(formatDurationHours(288)).toBe('12 days');
+    expect(formatDurationHours(300)).toBe('12 days 12 hrs');
     expect(formatDurationHours(-3)).toBe('0 min');
   });
 });
