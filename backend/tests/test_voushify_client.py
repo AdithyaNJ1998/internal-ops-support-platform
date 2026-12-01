@@ -6,8 +6,55 @@ from voushify_client import VoushifyClient, VoushifyError
 
 
 def make(handler, sleeps=None):
-    http = httpx.Client(base_url="https://api.test", transport=httpx.MockTransport(handler))
-    return VoushifyClient("https://api.test", "k-123", http=http, sleep=(sleeps.append if sleeps is not None else lambda s: None))
+    http = httpx.Client(base_url="http://api.test", transport=httpx.MockTransport(handler))
+    return VoushifyClient("http://api.test", "k-123", http=http, sleep=(sleeps.append if sleeps is not None else lambda s: None))
+
+
+def test_writes_send_integer_user_ids_and_matching_staff_header():
+    import json
+
+    seen = {}
+
+    def h(req):
+        seen["path"] = req.url.path
+        seen["header"] = req.headers.get("X-Acting-Staff-Email")
+        seen["body"] = json.loads(req.content) if req.content else None
+        return httpx.Response(200, json={"ok": True})
+
+    c = make(h)
+    c.merge_users(keep_user_id="u_1001", merge_user_id=1002, staff_email="ava@voushify.com", reason="dup")
+    assert seen["body"]["keep_user_id"] == 1001
+    assert seen["body"]["merge_user_id"] == 1002
+    assert seen["body"]["acting_staff_email"] == "ava@voushify.com"
+    assert seen["header"] == "ava@voushify.com"
+    c.get_user("u_1009")
+    assert seen["path"].endswith("/users/1009")
+    c.close_consent_request("c_1", staff_email="ava@voushify.com")
+    assert seen["path"].endswith("/consent-requests/c_1/close")
+    assert seen["header"] == seen["body"]["acting_staff_email"] == "ava@voushify.com"
+    c.resolve_reported_voush("v_1", action="hide", staff_email="ava@voushify.com")
+    assert seen["body"]["action"] == "remove"
+
+
+def test_mock_user_ids_are_integers_and_hide_is_rejected():
+    from fastapi.testclient import TestClient
+
+    from mock_voushify.app import app
+
+    tc = TestClient(app)
+    headers = {"X-Ops-Api-Key": "dev-mock-key"}
+    user = tc.get("/ops/v1/users/1001", headers=headers)
+    assert user.status_code == 200, user.text
+    assert user.json()["id"] == 1001
+    assert tc.get("/ops/v1/users/u_1001", headers=headers).json()["id"] == 1001
+    staff = {**headers, "X-Acting-Staff-Email": "ava.agent@voushify.com"}
+    bad = tc.post("/ops/v1/reported-voushes/v_502/resolve", headers=staff,
+                  json={"action": "hide", "acting_staff_email": "ava.agent@voushify.com"})
+    assert bad.status_code == 422
+    mismatch = tc.post("/ops/v1/users/1004/status", headers=staff,
+                       json={"account_status": "active", "acting_staff_email": "other@voushify.com",
+                             "reason": "no"})
+    assert mismatch.status_code == 422
 
 
 def test_key_and_staff_email_headers():

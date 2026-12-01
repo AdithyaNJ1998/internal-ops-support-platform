@@ -14,7 +14,7 @@ def _run(client, api, ref, key, values=None, who="sam.superadmin", reason="Custo
 def test_suggested_follow_the_topic(client, api):
     ref = api.new_ticket(topic="billing")
     d = _tools(client, api, ref)
-    assert d["can_use"] is True and d["customer"]["id"] == "u_1001"
+    assert d["can_use"] is True and d["customer"]["id"] == "1001"
     assert [t["key"] for t in d["suggested"]] == ["change_plan", "refund"]
     assert {t["key"] for t in d["suggested"] + d["other"]} == {
         "password_reset", "change_email", "verify_manually", "change_plan", "refund", "hide_reported_voush",

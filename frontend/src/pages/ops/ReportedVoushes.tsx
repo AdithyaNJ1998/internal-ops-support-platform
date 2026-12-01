@@ -41,7 +41,7 @@ export default function ReportedVoushes() {
           {actionError && <p className="error" role="alert">{actionError}</p>}
           {r.error && <p className="error" role="alert">{r.error}</p>}
           {r.loading && !r.data && <p className="muted empty-row">Loading...</p>}
-          {r.data && r.data.items.length === 0 && <p className="muted empty-row">Nothing reported.</p>}
+          {!r.error && r.data && r.data.items.length === 0 && <p className="muted empty-row">Nothing reported.</p>}
           {r.data && r.data.items.length > 0 && (
             <div className="table-wrap">
               <table className="ticket-table">

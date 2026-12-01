@@ -10,8 +10,10 @@ from database import transaction
 from deps import Staff, require
 from config import report_tz_name, settings
 from permissions import can_assign_to, owner_roles, permissions_for
+from normalize import user_id_forms
 from tickets import (MANUAL_STATUSES, STATUSES, TICKET_SQL, TOPICS, REFERENCE_RE, add_event, assignment_history, attachment_file,
-                     attachments, escalation_block, get_ticket, load_ticket, set_status, ticket_out, timeline)
+                     attachments, close_pending_consents, escalation_block, get_ticket, load_ticket, set_status,
+                     ticket_out, timeline)
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
 
 # Whole queue, not one page: highest ticket number first (VS-1042 before VS-1001).
@@ -101,8 +103,8 @@ def list_tickets(
         where.append("t.reference ILIKE %s")
         params.append(f"%{('VS-' + m.group(1)) if m else ref}%")
     if customer:
-        where.append("(t.customer_name ILIKE %s OR t.customer_email ILIKE %s OR t.customer_user_id = %s)")
-        params += [f"%{customer.strip()}%", f"%{customer.strip()}%", customer.strip()]
+        where.append("(t.customer_name ILIKE %s OR t.customer_email ILIKE %s OR t.customer_user_id = ANY(%s))")
+        params += [f"%{customer.strip()}%", f"%{customer.strip()}%", user_id_forms(customer)]
     tz = report_tz_name()
     # Date filters are whole days in REPORT_TIMEZONE, not the database session time zone.
     if date_from:
@@ -207,19 +209,7 @@ class StatusBody(BaseModel):
 
 def _close_open_consents(conn, ticket: dict, staff: Staff, client: VoushifyClient) -> None:
     """Resolving a ticket ends consent requests that are still waiting for an answer."""
-    rows = conn.execute(
-        "UPDATE consent_requests SET status = 'closed', checked_at = now() "
-        "WHERE ticket_id = %s AND status = 'pending' RETURNING voushify_consent_id",
-        (ticket["id"],)).fetchall()
-    if not rows:
-        return
-    add_event(conn, ticket["id"], "consent_closed", "pending", "closed", staff.id)
-    for row in rows:
-        try:
-            client.close_consent_request(row["voushify_consent_id"], staff_email=staff.email)
-        except VoushifyError:
-            # The local request is already closed. A Voushify miss must not undo the resolve.
-            pass
+    close_pending_consents(conn, ticket, staff_id=staff.id, staff_email=staff.email, client=client)
 
 
 @router.post("/tickets/{reference}/status")

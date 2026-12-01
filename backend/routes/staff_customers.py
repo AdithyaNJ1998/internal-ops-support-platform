@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Query
 from database import transaction
 from deps import Staff, require
 from routes.voushes import voushify_http_error
-from normalize import as_id
+from normalize import as_id, user_id_forms
 from tickets import TICKET_SQL, ticket_out
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
 
@@ -24,19 +24,26 @@ def list_customers(q: str | None = Query(None, max_length=200), page: int = Quer
         data = client.list_users(q, page, page_size)
     except VoushifyError as exc:
         raise voushify_http_error(exc)
-    # customer_user_id is text. Voushify may send the id as an int, so compare text to text.
+    # Live user ids are integers. Older rows may still say u_1001. Compare every form.
+    forms: list[str] = []
+    seen: set[str] = set()
     for u in data["items"]:
         if u.get("id") is not None:
             u["id"] = as_id(u.get("id"))
-    ids = [u["id"] for u in data["items"] if u.get("id")]
+        for form in user_id_forms(u.get("id")):
+            if form not in seen:
+                seen.add(form)
+                forms.append(form)
     counts: dict[str, dict] = {}
-    if ids:
+    if forms:
         with transaction() as conn:
             for r in conn.execute(
                     "SELECT customer_user_id AS uid, count(*) AS total, "
                     "count(*) FILTER (WHERE status <> 'resolved') AS open "
-                    "FROM tickets WHERE customer_user_id = ANY(%s::text[]) GROUP BY customer_user_id", (ids,)):
-                counts[str(r["uid"])] = {"total": r["total"], "open": r["open"]}
+                    "FROM tickets WHERE customer_user_id = ANY(%s) GROUP BY customer_user_id", (forms,)):
+                bucket = counts.setdefault(as_id(r["uid"]), {"total": 0, "open": 0})
+                bucket["total"] += r["total"]
+                bucket["open"] += r["open"]
     for u in data["items"]:
         u["ticket_counts"] = counts.get(u.get("id"), {"total": 0, "open": 0})
     return data
@@ -54,6 +61,6 @@ def customer_detail(user_id: str, _: Staff = Depends(require("viewTickets")),
         profile["id"] = as_id(profile["id"])
         user_id = profile["id"] or user_id
     with transaction() as conn:
-        rows = conn.execute(TICKET_SQL + " WHERE t.customer_user_id = %s ORDER BY t.updated_at DESC, t.id DESC LIMIT 200",
-                            (user_id,)).fetchall()
+        rows = conn.execute(TICKET_SQL + " WHERE t.customer_user_id = ANY(%s) ORDER BY t.updated_at DESC, t.id DESC LIMIT 200",
+                            (user_id_forms(user_id),)).fetchall()
     return {"profile": profile, "tickets": [ticket_out(r, for_staff=True) for r in rows]}

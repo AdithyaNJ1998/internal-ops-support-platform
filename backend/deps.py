@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from fastapi import Depends, Header, HTTPException
 
 from database import transaction
+from normalize import as_id
 from permissions import owner_roles, permissions_for, role_label, rank
 from security import decode_token
 
@@ -89,4 +90,4 @@ def current_customer(authorization: str | None = Header(default=None)) -> Custom
     data = decode_token(_bearer(authorization), "customer")
     if not data:
         raise HTTPException(status_code=401, detail="Your support session has expired. Please open Support from Voushify again.")
-    return Customer(user_id=data["sub"], email=data.get("email", ""), name=data.get("name", ""))
+    return Customer(user_id=as_id(data["sub"]), email=data.get("email", ""), name=data.get("name", ""))

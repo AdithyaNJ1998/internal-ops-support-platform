@@ -5,7 +5,7 @@ def test_handoff_creates_scoped_session(client):
     r = client.post("/api/customer/session", json={"token": tok})
     assert r.status_code == 200 and r.json()["customer"]["email"] == "sara.kim@example.com"
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
-    assert client.get("/api/customer/me", headers=h).json()["user_id"] == "u_1003"
+    assert client.get("/api/customer/me", headers=h).json()["user_id"] == "1003"
     # single use
     assert client.post("/api/customer/session", json={"token": tok}).status_code == 401
 

@@ -7,7 +7,7 @@ def test_list_and_search(client, api, who):
     r = client.get("/api/staff/customers", headers=h)
     assert r.status_code == 200 and r.json()["total"] == 9  # 4 original + 5 extra demo customers
     r = client.get("/api/staff/customers", params={"q": "maya.patel@"}, headers=h).json()
-    assert [u["id"] for u in r["items"]] == ["u_1001"]
+    assert [u["id"] for u in r["items"]] == ["1001"]
     assert r["items"][0]["plan"] == "pro" and "voush_counts" in r["items"][0]
     assert client.get("/api/staff/customers", params={"q": "nobody"}, headers=h).json()["items"] == []
 

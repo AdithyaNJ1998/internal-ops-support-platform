@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from database import transaction
 from deps import Staff, require_all
 from routes.voushes import voushify_http_error
+from normalize import as_id, user_id_forms
 from tickets import add_event
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
 
@@ -30,16 +31,20 @@ TOOLS = [
 
 def _profile(client: VoushifyClient, user_id: str) -> dict:
     try:
-        return client.get_user(user_id.strip())
+        user = client.get_user(str(user_id).strip())
     except VoushifyError as exc:
         if exc.status == 404:
             raise HTTPException(status_code=404, detail=f"No Voushify account with id {user_id}.")
         raise voushify_http_error(exc)
+    if isinstance(user, dict) and user.get("id") is not None:
+        user = {**user, "id": as_id(user["id"])}
+    return user
 
 
-def _ticket_counts(conn, user_id: str) -> dict:
+def _ticket_counts(conn, user_id) -> dict:
+    # Pass text, never a raw int: customer_user_id is text, and 1001 must also match u_1001.
     r = conn.execute("SELECT count(*) AS total, count(*) FILTER (WHERE status <> 'resolved') AS open "
-                     "FROM tickets WHERE customer_user_id = %s", (user_id,)).fetchone()
+                     "FROM tickets WHERE customer_user_id = ANY(%s)", (user_id_forms(user_id),)).fetchone()
     return {"total": r["total"], "open": r["open"]}
 
 
@@ -108,8 +113,8 @@ def merge_accounts(body: MergeBody, staff: Staff = Depends(require_all("useFixTo
     except VoushifyError as exc:
         raise voushify_http_error(exc)
     with transaction() as conn:
-        moved = conn.execute("UPDATE tickets SET customer_user_id = %s, updated_at = now() WHERE customer_user_id = %s "
-                             "RETURNING id, reference", (keep["id"], gone["id"])).fetchall()
+        moved = conn.execute("UPDATE tickets SET customer_user_id = %s, updated_at = now() WHERE customer_user_id = ANY(%s) "
+                             "RETURNING id, reference", (as_id(keep["id"]), user_id_forms(gone["id"]))).fetchall()
         for t in moved:
             add_event(conn, t["id"], "customer_merged", gone["id"], keep["id"], staff.id)
         summary = {"kept": keep["id"], "merged": gone["id"], "moved_voushes": len(result.get("moved_voush_ids", [])),

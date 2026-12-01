@@ -414,12 +414,12 @@ export default function TicketsHome({ initialView = 'tickets' }: { initialView?:
           <div role="tabpanel" id="queue-panel" aria-labelledby={`queue-tab-${tab}`}>
             {list.error && <p className="error" role="alert">{list.error}</p>}
             {list.data?.reported_sync_error && (
-              <p className="error" role="alert">Could not refresh reported voushes from Voushify. {list.data.reported_sync_error}</p>
+              <p className="error" role="alert">{list.data.reported_sync_error}</p>
             )}
             {list.loading ? (
               <p className="muted empty-row">Loading tickets...</p>
             ) : list.data && list.data.items.length === 0 ? (
-              <p className="muted empty-row">{list.data.reported_sync_error && tab === 'reported' ? 'Reported voushes could not be loaded.' : 'No tickets here.'}</p>
+              <p className="muted empty-row">{list.data.reported_sync_error && tab === 'reported' ? list.data.reported_sync_error : 'No tickets here.'}</p>
             ) : list.data && (
               <div className="table-wrap">
                 <table className="ticket-table">
