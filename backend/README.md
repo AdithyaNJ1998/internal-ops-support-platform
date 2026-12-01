@@ -39,6 +39,8 @@ You need Python 3.11+ and PostgreSQL 14+.
    customer sign-in page is at http://localhost:8000/mock-voushify/mock/login, so this one server is all
    you need. (Optional: run the mock on its own with `uvicorn mock_voushify.app:app --port 8100` and set
    `VOUSHIFY_API_BASE_URL=http://localhost:8100`, to call it over HTTP like the real API.)
+   The real ops API base URL must end in `/api` (for example `https://host/api`). The client appends
+   `/ops/v1`, so the calls land on `/api/ops/v1`. Do not put `/ops/v1` in `VOUSHIFY_API_BASE_URL`.
 
 5. Open http://localhost:8000/docs for the API docs.
 
@@ -161,8 +163,9 @@ Note: the mock keeps its changes (merges, plan changes) in memory, so a restart 
 - Build: `pip install -r requirements.txt`
 - Before each deploy: `python scripts/setup_db.py --no-demo` (creates missing tables, never drops)
 - Start: `uvicorn main:app --host 0.0.0.0 --port $PORT --proxy-headers`
-- Set in the dashboard: `CORS_ORIGINS` (the frontend URL), `SUPPORT_APP_URL`, `VOUSHIFY_API_BASE_URL`,
-  `VOUSHIFY_API_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD` (Brevo SMTP). `JWT_SECRET` and `INBOUND_EMAIL_SECRET`
+- Set in the dashboard: `CORS_ORIGINS` (the frontend URL), `SUPPORT_APP_URL`, `VOUSHIFY_API_BASE_URL`
+  (the real ops API, ending in `/api`), `VOUSHIFY_API_KEY`, `MAIL_USERNAME`, `MAIL_PASSWORD` (Brevo SMTP).
+  `JWT_SECRET` and `INBOUND_EMAIL_SECRET`
   are generated; give the inbound secret to whatever forwards replies (e.g. Brevo inbound parsing).
 - First Super Admin: open a Render shell and run
   `python scripts/setup_db.py --create-superadmin you@voushify.com "Your Name"`.

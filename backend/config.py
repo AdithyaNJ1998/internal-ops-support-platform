@@ -45,6 +45,7 @@ class Settings:
 
     # Voushify ops API (server to server; the key never reaches a browser).
     # VOUSHIFY_API_BASE_URL=inprocess runs the bundled mock inside this process (local/tests only).
+    # The real value ends in /api. This process appends /ops/v1, so calls go to /api/ops/v1.
     voushify_api_base_url: str = "inprocess"
     voushify_api_key: str = ""
     voushify_api_timeout: float = 10.0

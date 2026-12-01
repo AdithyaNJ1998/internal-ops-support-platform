@@ -126,13 +126,14 @@ def test_moderate_reported_voush(client, api):
     from mock_voushify import app as mock
 
     h = api.staff("ava.agent")
-    r = client.post("/api/staff/reported-voushes/v_502/resolve", headers=h, json={"action": "hide"})
-    assert r.status_code == 200 and r.json()["hidden"] is True
+    r = client.post("/api/staff/reported-voushes/v_502/resolve", headers=h, json={"action": "remove"})
+    assert r.status_code == 200 and r.json()["action"] == "remove" and r.json()["hidden"] is True
     assert mock.VOUSHES["v_502"]["report_resolution"]["by"] == "ava.agent@voushify.com"
     assert client.post("/api/staff/reported-voushes/v_507/resolve", headers=h, json={"action": "dismiss"}).status_code == 200
     left = client.get("/api/staff/reported-voushes", headers=h).json()
     assert {i["id"] for i in left["items"]} == {"v_509"}
-    assert client.post("/api/staff/reported-voushes/v_503/resolve", headers=h, json={"action": "hide"}).status_code == 404
+    assert client.post("/api/staff/reported-voushes/v_503/resolve", headers=h, json={"action": "remove"}).status_code == 404
+    assert client.post("/api/staff/reported-voushes/v_509/resolve", headers=h, json={"action": "hide"}).status_code == 422
     assert client.post("/api/staff/reported-voushes/v_509/resolve", headers=h, json={"action": "delete"}).status_code == 422
 
 

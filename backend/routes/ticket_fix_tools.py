@@ -7,7 +7,7 @@ Each tool names the permission it needs (Nov 3: every role only sees the tools i
   useFixTools      password reset, change email, verify by hand, merge duplicate
   manageBilling    change plan, refund                      (sensitive)
   suspendAccounts  suspend / reactivate                     (sensitive)
-  moderateVoushes  hide or dismiss a reported voush
+  moderateVoushes  remove or dismiss a reported voush
 Sensitive tools need a manager's approval: staff without 'approveActions' send a request instead
 (ticket status "Request sent"), see routes/approvals.py.
 
@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from database import transaction
 from deps import Staff, require
 from routes.voushes import voushify_http_error
-from normalize import as_id
+from normalize import as_id, user_id_forms
 from tickets import add_event, get_ticket
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
 
@@ -79,20 +79,29 @@ class RunBody(BaseModel):
 
 def _profile(client: VoushifyClient, user_id: str) -> dict:
     try:
-        return client.get_user(user_id)
+        user = client.get_user(user_id)
     except VoushifyError as exc:
         raise voushify_http_error(exc)
+    if isinstance(user, dict) and user.get("id") is not None:
+        user = {**user, "id": as_id(user["id"])}
+    return user
 
 
-def _reported(client: VoushifyClient, user_id: str) -> list[dict]:
+def _reported(client: VoushifyClient, user_id: str) -> tuple[list[dict], str | None]:
+    """Reported voushes for this user, plus an error when the endpoint is not available.
+
+    A 404 used to come back as an empty list, which looked like "nothing was reported".
+    """
     try:
         items = client.list_reported_voushes(page_size=100).get("items", [])
-    except VoushifyError:
-        return []
-    return [v for v in items if as_id(v.get("voushee_id")) == as_id(user_id)]
+    except VoushifyError as exc:
+        if exc.status == 404:
+            return [], exc.detail or "Reported voushes are not available from Voushify yet."
+        return [], None
+    return [v for v in items if as_id(v.get("voushee_id")) == as_id(user_id)], None
 
 
-def _tool_for(tool: dict, p: dict | None, reported: list[dict]) -> dict:
+def _tool_for(tool: dict, p: dict | None, reported: list[dict], reported_error: str | None = None) -> dict:
     """The tool as the ticket page shows it, with options and anything that makes it unavailable now."""
     t = {k: v for k, v in tool.items() if k not in ("topics", "permission")}
     t["fields"] = [dict(f) for f in tool["fields"]]
@@ -108,7 +117,9 @@ def _tool_for(tool: dict, p: dict | None, reported: list[dict]) -> dict:
     elif tool["key"] in ("hide_reported_voush", "dismiss_voush_report"):
         t["fields"][0]["options"] = [{"value": v["id"], "label": f"{(v.get('text') or v['id'])[:60]} "
                                       f"({v.get('report_reason') or 'reported'})"} for v in reported]
-        if not reported:
+        if reported_error:
+            why = reported_error
+        elif not reported:
             why = "No reported voushes on this profile."
     elif tool["key"] == "set_account_status":
         suspended = p.get("account_status") == "suspended"
@@ -142,11 +153,11 @@ def ticket_tools(reference: str, staff: Staff = Depends(require("viewTickets")),
     except VoushifyError as exc:
         error = exc.detail
     needs_reported = any(t["key"] in ("hide_reported_voush", "dismiss_voush_report") for t in mine)
-    reported = _reported(client, p["id"]) if p and needs_reported else []
+    reported, reported_error = _reported(client, p["id"]) if p and needs_reported else ([], None)
     approver = staff.can("approveActions")
     tools = []
     for d in mine:
-        t = _tool_for(d, p, reported)
+        t = _tool_for(d, p, reported, reported_error)
         t["needs_approval"] = bool(d["sensitive"]) and not approver
         if t["needs_approval"] and pending and not t["unavailable"]:
             t["unavailable"] = "A request on this ticket is already waiting for a manager."
@@ -198,10 +209,9 @@ def _run(key: str, values: dict, reason: str, p: dict, staff: Staff, client: Vou
         return f"Refunded {r['amount']:.2f} {r['currency']} ({r['id']})"
     if key in ("hide_reported_voush", "dismiss_voush_report"):
         vid = _need(values, "voush_id")
-        if vid not in {v["id"] for v in _reported(client, uid)}:
+        if vid not in {v["id"] for v in _reported(client, uid)[0]}:
             raise HTTPException(status_code=422, detail="That voush is not a reported voush on this customer's profile.")
         hide = key == "hide_reported_voush"
-        # The Voushify API calls this `remove` (the older name was `hide`).
         client.resolve_reported_voush(vid, action="remove" if hide else "dismiss", staff_email=me, note=reason)
         return f"Reported voush {vid} {'removed' if hide else 'kept, report dismissed'}"
     if key == "merge_accounts":
@@ -211,8 +221,8 @@ def _run(key: str, values: dict, reason: str, p: dict, staff: Staff, client: Vou
         if other.get("account_status") == "merged":
             raise HTTPException(status_code=409, detail="That account was already merged into another.")
         r = client.merge_users(keep_user_id=uid, merge_user_id=other["id"], staff_email=me, reason=reason)
-        moved = conn.execute("UPDATE tickets SET customer_user_id = %s, updated_at = now() WHERE customer_user_id = %s "
-                             "RETURNING id", (as_id(uid), as_id(other["id"]))).fetchall()
+        moved = conn.execute("UPDATE tickets SET customer_user_id = %s, updated_at = now() WHERE customer_user_id = ANY(%s) "
+                             "RETURNING id", (as_id(uid), user_id_forms(other["id"]))).fetchall()
         for t in moved:
             add_event(conn, t["id"], "customer_merged", other["id"], uid, staff.id)
         return (f"Merged {other['name']} ({other['id']}) into this customer: "
@@ -226,7 +236,11 @@ def _run(key: str, values: dict, reason: str, p: dict, staff: Staff, client: Vou
 
 def check_tool(tool: dict, p: dict, client: VoushifyClient) -> dict:
     needs_reported = tool["key"] in ("hide_reported_voush", "dismiss_voush_report")
-    shown = _tool_for(tool, p, _reported(client, p["id"]) if needs_reported else [{"id": "-"}])
+    if needs_reported:
+        reported, reported_error = _reported(client, p["id"])
+    else:
+        reported, reported_error = [{"id": "-"}], None
+    shown = _tool_for(tool, p, reported, reported_error)
     if shown["unavailable"]:
         raise HTTPException(status_code=409, detail=shown["unavailable"])
     return shown

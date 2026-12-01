@@ -16,6 +16,7 @@ import permissions
 from config import settings
 from database import transaction
 from deps import Staff, current_staff
+from normalize import as_id, user_id_forms
 from routes.voushes import voushify_http_error
 from tickets import add_event, auto_assign, auto_resolve_stale, get_ticket, load_ticket, ticket_out
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
@@ -58,7 +59,7 @@ def make_ticket(body: NewTicket, _: Staff = Depends(dev_superadmin), client: Vou
     with transaction() as conn:
         t = conn.execute("INSERT INTO tickets (customer_user_id, customer_email, customer_name, topic, subject, description) "
                          "VALUES (%s,%s,%s,%s,%s,%s) RETURNING *",
-                         (u["id"], u["email"], u.get("name") or "", body.topic, body.subject.strip(),
+                         (as_id(u["id"]), u["email"], u.get("name") or "", body.topic, body.subject.strip(),
                           body.description.strip())).fetchone()
         add_event(conn, t["id"], "created", None, "open", None)
         auto_assign(conn, t)
@@ -74,10 +75,10 @@ def pull_customer(user_id: str, _: Staff = Depends(dev_superadmin), client: Vous
         raise voushify_http_error(exc)
     with transaction() as conn:
         tickets = conn.execute("SELECT reference, topic, subject, status, owner_id, reopen_count, rating, created_at, "
-                               "resolved_at FROM tickets WHERE customer_user_id = %s ORDER BY created_at DESC",
-                               (user_id,)).fetchall()
+                               "resolved_at FROM tickets WHERE customer_user_id = ANY(%s) ORDER BY created_at DESC",
+                               (user_id_forms(user_id),)).fetchall()
         plans = conn.execute("SELECT id, from_plan, to_plan, status, created_at, decided_at FROM plan_change_requests "
-                             "WHERE customer_user_id = %s ORDER BY created_at DESC", (user_id,)).fetchall()
+                             "WHERE customer_user_id = ANY(%s) ORDER BY created_at DESC", (user_id_forms(user_id),)).fetchall()
     return {"voushify_record": raw, "tickets": tickets, "plan_requests": plans}
 
 

@@ -72,7 +72,7 @@ A production frontend build **fails** if `VITE_API_BASE` is unset. Local `npm ru
 3. The pre-deploy command is `python scripts/setup_db.py`, which applies schema, migrations and the demo seed (staff logins and sample tickets).
 4. Set `CORS_ORIGINS` to the Vercel origin, for example `https://your-app.vercel.app`. `CORS_ORIGIN_REGEX` already allows `https://*.vercel.app` so preview URLs work.
 5. Set `SUPPORT_APP_URL` to the same Vercel origin. Email links and the mock sign-in redirect use it.
-6. `ENV=staging` keeps demo logins and the in-process mock. For a real cutover, set `ENV=production`, set `VOUSHIFY_API_BASE_URL` and `VOUSHIFY_API_KEY` to the real ops API, and change the pre-deploy command to `python scripts/setup_db.py --no-demo`.
+6. `ENV=staging` keeps demo logins and the in-process mock. For a real cutover, set `ENV=production`, set `VOUSHIFY_API_BASE_URL` to the real ops API (it must end in `/api`; the client appends `/ops/v1`) and `VOUSHIFY_API_KEY`, and change the pre-deploy command to `python scripts/setup_db.py --no-demo`.
 
 Do not commit `.env` files. Copy `backend/.env.example` and `frontend/.env.example`.
 
@@ -80,4 +80,4 @@ Do not commit `.env` files. Copy `backend/.env.example` and `frontend/.env.examp
 
 Agents work tickets and use the fix tools their role allows. Managers assign, reopen, approve sensitive changes, see the team overview, and edit categories. Admins manage staff and roles and can view the queue; they do not reply or resolve. Super Admin has every permission.
 
-Reported voushes become tickets on Sharing and reports. Removing a reported voush uses the Voushify action `remove` (`hide` is still accepted as the older name).
+Reported voushes become tickets on Sharing and reports. Removing a reported voush uses the Voushify action `remove`.

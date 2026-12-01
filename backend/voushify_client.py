@@ -3,14 +3,20 @@
 Customer profiles, voushes, plans and consent answers stay in Voushify. We fetch them through the
 Voushify ops API on demand and never store copies (apart from the ticket's own contact fields).
 
-- Base URL and one API key per environment, from VOUSHIFY_API_BASE_URL / VOUSHIFY_API_KEY.
-- The key goes on every call (header X-Ops-Api-Key). Server to server only: no route ever
-  returns it, and the browser never calls Voushify.
-- Changing calls carry the acting staff email (header X-Acting-Staff-Email, and in the body).
+- VOUSHIFY_API_BASE_URL ends in /api for the real ops API (for example https://host/api).
+  This client appends /ops/v1, so calls go to /api/ops/v1. Do not put /ops/v1 in the base URL.
+  VOUSHIFY_API_BASE_URL=inprocess calls the bundled mock (mock_voushify/app.py) in this process.
+- One API key per environment (VOUSHIFY_API_KEY). It goes on every call (header X-Ops-Api-Key).
+  Server to server only: no route ever returns it, and the browser never calls Voushify.
+- Changing calls send X-Acting-Staff-Email and the same address in the body as acting_staff_email.
+  The address must be @voushify.com. The real API rejects the call when the two do not match.
+- User ids are integers on the live API. Numeric ids are sent as JSON integers, and 1001 / u_1001
+  are the same person. Responses are normalised to text so the rest of the app never compares
+  str with int.
 - Errors: 400/401/403/404/422/429 and 5xx become VoushifyError with the API's {"detail"} text.
+  A 404 on /reported-voushes means that endpoint is not available yet, not an empty queue.
   429 is retried once after Retry-After (capped by VOUSHIFY_MAX_RETRY_AFTER).
 - Lists are paged: {items, total, page, page_size}. iter_all() walks every page.
-- VOUSHIFY_API_BASE_URL=inprocess calls the bundled mock (mock_voushify/app.py) in this process.
 """
 import logging
 import time
@@ -19,11 +25,13 @@ from typing import Any, Iterator
 import httpx
 
 from config import settings
-from normalize import normalize_tree
+from normalize import USER_ID_KEYS, normalize_tree, path_user_id, wire_user_id
 
 logger = logging.getLogger("voushify.client")
 
 API_PREFIX = "/ops/v1"
+# The live API does not have every route yet. A 404 here is "not built", not "zero rows".
+REPORTED_VOUSHES_UNAVAILABLE = "Reported voushes are not available from Voushify yet."
 
 FRIENDLY = {
     400: "Voushify rejected the request.",
@@ -53,26 +61,48 @@ def _retry_after(resp: httpx.Response) -> float | None:
         return None
 
 
+def _with_wire_user_ids(payload: dict | None) -> dict | None:
+    if not payload:
+        return payload
+    out = dict(payload)
+    for key in USER_ID_KEYS:
+        if key in out and out[key] is not None and not isinstance(out[key], (dict, list)):
+            out[key] = wire_user_id(out[key])
+    return out
+
+
 class VoushifyClient:
     def __init__(self, base_url: str, api_key: str, *, http: httpx.Client | None = None,
                  timeout: float = 10.0, max_retry_after: float = 5.0, sleep=time.sleep):
         self.api_key = api_key
         self.max_retry_after = max_retry_after
         self._sleep = sleep
-        self.http = http or httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout)
+        base = base_url.rstrip("/")
+        # Real ops base URLs are https and must end in /api. Tests and the in-process mock use other hosts.
+        if base.startswith("https://") and not base.endswith("/api"):
+            logger.warning(
+                "VOUSHIFY_API_BASE_URL should end in /api (this client appends /ops/v1). Got %s", base)
+        self.http = http or httpx.Client(base_url=base, timeout=timeout)
 
     # ---- transport -----------------------------------------------------------------------
     def _request(self, method: str, path: str, *, staff_email: str | None = None,
                  params: dict | None = None, json: dict | None = None) -> Any:
         headers = {"X-Ops-Api-Key": self.api_key, "Accept": "application/json"}
+        body = _with_wire_user_ids(json)
         if method != "GET":
             if not staff_email:
                 raise ValueError("Changing calls to Voushify need the acting staff email.")
+            staff_email = staff_email.strip()
             headers["X-Acting-Staff-Email"] = staff_email
+            if body is not None:
+                # The live API requires the header to match the body address.
+                if "acting_staff_email" in body and str(body["acting_staff_email"]).strip() != staff_email:
+                    raise ValueError("acting_staff_email must match the X-Acting-Staff-Email header.")
+                body["acting_staff_email"] = staff_email
         url = API_PREFIX + path
         for attempt in (1, 2):
             try:
-                resp = self.http.request(method, url, headers=headers, params=params, json=json)
+                resp = self.http.request(method, url, headers=headers, params=params, json=body)
             except httpx.HTTPError as exc:
                 logger.warning("Voushify API unreachable: %s", exc)
                 raise VoushifyError(503, "Voushify is not reachable right now.") from exc
@@ -91,6 +121,8 @@ class VoushifyClient:
             except ValueError:
                 pass
             status = resp.status_code
+            if status == 404 and "reported-voushes" in path and not path.rstrip("/").endswith("/resolve"):
+                detail = REPORTED_VOUSHES_UNAVAILABLE
             raise VoushifyError(status, detail or FRIENDLY.get(status, "Voushify had a problem."),
                                 _retry_after(resp) if status == 429 else None)
         if resp.status_code == 204 or not resp.content:
@@ -111,7 +143,7 @@ class VoushifyClient:
 
     # ---- reads ---------------------------------------------------------------------------
     def get_user(self, user_id: str) -> dict:
-        return self._request("GET", f"/users/{user_id}")
+        return self._request("GET", f"/users/{path_user_id(user_id)}")
 
     def list_users(self, q: str | None = None, page: int = 1, page_size: int = 20) -> dict:
         # The Voushify ops API searches customers with ?email=, not ?q= (Al Amin).
@@ -121,7 +153,7 @@ class VoushifyClient:
 
     def list_user_voushes(self, user_id: str, ticket_reference: str) -> list[dict]:
         # Voushify applies the visibility rule: text, author and attachments only come back when allowed.
-        return list(self.iter_all(f"/users/{user_id}/voushes", ticket_reference=ticket_reference))
+        return list(self.iter_all(f"/users/{path_user_id(user_id)}/voushes", ticket_reference=ticket_reference))
 
     def get_voush_attachment(self, voush_id: str, attachment_id: str, ticket_reference: str | None) -> httpx.Response:
         params = {"ticket_reference": ticket_reference} if ticket_reference else None
@@ -169,6 +201,9 @@ class VoushifyClient:
     # ---- changes (always with the acting staff email) -----------------------------------
     def resolve_reported_voush(self, voush_id: str, *, action: str, staff_email: str,
                                note: str | None = None) -> dict:
+        # The live API's take-down action is remove. hide was an older name and is not sent.
+        if action == "hide":
+            action = "remove"
         return self._request("POST", f"/reported-voushes/{voush_id}/resolve", staff_email=staff_email,
                              json={"action": action, "acting_staff_email": staff_email, "note": note})
 
@@ -178,13 +213,13 @@ class VoushifyClient:
                                    "acting_staff_email": staff_email, "reason": reason})
 
     def set_account_status(self, user_id: str, *, account_status: str, staff_email: str, reason: str) -> dict:
-        return self._request("POST", f"/users/{user_id}/status", staff_email=staff_email,
+        return self._request("POST", f"/users/{path_user_id(user_id)}/status", staff_email=staff_email,
                              json={"account_status": account_status, "acting_staff_email": staff_email,
                                    "reason": reason})
 
     def user_action(self, user_id: str, action: str, *, staff_email: str, reason: str, **extra) -> dict:
         """Small account fixes: password-reset, email, plan, verify, refunds (see the mock for each)."""
-        return self._request("POST", f"/users/{user_id}/{action}", staff_email=staff_email,
+        return self._request("POST", f"/users/{path_user_id(user_id)}/{action}", staff_email=staff_email,
                              json={"acting_staff_email": staff_email, "reason": reason, **extra})
 
     def create_consent_request(self, *, user_id: str, ticket_reference: str, staff_email: str,

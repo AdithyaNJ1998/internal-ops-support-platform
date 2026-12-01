@@ -21,8 +21,8 @@ from database import transaction
 from deps import Staff, require
 from routes.staff_tickets import access
 from normalize import is_reported, reports_of
-from tickets import VOUSH_TOPICS, add_event, get_ticket, load_ticket, set_status
-from voushify_client import VoushifyClient, VoushifyError, get_voushify
+from tickets import VOUSH_TOPICS, add_event, close_pending_consents, get_ticket, load_ticket, set_status
+from voushify_client import REPORTED_VOUSHES_UNAVAILABLE, VoushifyClient, VoushifyError, get_voushify
 
 router = APIRouter(prefix="/api/staff", tags=["Voushes and consent"])
 
@@ -162,6 +162,8 @@ def reported_voushes(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1
     try:
         data = client.list_reported_voushes(page, page_size)
     except VoushifyError as exc:
+        if exc.status == 404:
+            raise HTTPException(status_code=404, detail=REPORTED_VOUSHES_UNAVAILABLE)
         raise voushify_http_error(exc)
     items = []
     for v in data["items"]:
@@ -199,8 +201,8 @@ def voush_attachment(reference: str, voush_id: str, attachment_id: str,
 
 
 class ResolveReport(BaseModel):
-    # `remove` is what the Voushify API expects. `hide` is the older name and means the same thing.
-    action: Literal["remove", "hide", "dismiss"]
+    # The live API action is remove (take the voush down) or dismiss. hide is not sent.
+    action: Literal["remove", "dismiss"]
     note: str | None = Field(default=None, max_length=1000)
 
 
@@ -212,7 +214,7 @@ def resolve_reported(voush_id: str, body: ResolveReport, staff: Staff = Depends(
     The matching auto-created ticket is resolved as well, so the queue does not keep a case whose
     voush was already moderated from this older page.
     """
-    action = "remove" if body.action == "hide" else body.action
+    action = body.action
     try:
         result = client.resolve_reported_voush(voush_id, action=action, staff_email=staff.email, note=body.note)
     except VoushifyError as exc:
@@ -229,6 +231,7 @@ def resolve_reported(voush_id: str, body: ResolveReport, staff: Staff = Depends(
                 conn.execute("INSERT INTO ticket_messages (ticket_id, author_type, staff_id, visibility, body) "
                              "VALUES (%s,'ops',%s,'internal',%s)", (t["id"], staff.id, f"Decision: {note}"))
                 set_status(conn, t, "resolved", staff.id)
+                close_pending_consents(conn, t, staff_id=staff.id, staff_email=staff.email, client=client)
                 result = {**result, "ticket": t["reference"]}
     return result
 

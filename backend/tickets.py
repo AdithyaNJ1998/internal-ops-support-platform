@@ -1,4 +1,5 @@
 """Ticket rules shared by the staff, customer and inbound email routes."""
+import logging
 import re
 import uuid
 from pathlib import Path
@@ -7,6 +8,9 @@ import psycopg
 from fastapi import HTTPException, UploadFile
 
 from config import settings
+from normalize import user_id_forms
+
+logger = logging.getLogger("voushify.tickets")
 
 from categories import TOPICS  # noqa: E402,F401  (key -> label, from the ticket_categories table)
 
@@ -76,8 +80,9 @@ def get_ticket(conn: psycopg.Connection, reference: str, *, customer_user_id: st
     sql = "SELECT * FROM tickets WHERE upper(reference) = upper(%s)"
     params: list = [reference]
     if customer_user_id is not None:  # customers never see the tickets made from reported voushes
-        sql += " AND customer_user_id = %s AND source = 'customer'"
-        params.append(customer_user_id)
+        # 1001 and u_1001 are the same Voushify user (live API integer, older mock text).
+        sql += " AND customer_user_id = ANY(%s) AND source = 'customer'"
+        params.append(user_id_forms(customer_user_id))
     if lock:
         sql += " FOR UPDATE"
     row = conn.execute(sql, params).fetchone()
@@ -202,7 +207,51 @@ def auto_resolve_stale(conn) -> list[str]:
         t = dict(t)
         set_status(conn, t, "resolved", None)
         add_event(conn, t["id"], "auto_resolved", None, f"No reply from the customer for {days} days", None)
+        close_pending_consents(conn, t, staff_id=None, staff_email=acting_staff_email(conn, t))
     return [t["reference"] for t in rows]
+
+
+def acting_staff_email(conn, ticket: dict) -> str:
+    """Email to send as X-Acting-Staff-Email when the system, not a person, changes Voushify.
+
+    Prefer the ticket owner. Otherwise a @staff-domain address, because the live API rejects
+    anything else.
+    """
+    owner_id = ticket.get("owner_id")
+    if owner_id:
+        row = conn.execute("SELECT email FROM staff WHERE id = %s", (owner_id,)).fetchone()
+        if row and str(row["email"]).lower().endswith("@" + settings.staff_email_domain):
+            return row["email"]
+    fallback = (settings.mail_from or "").strip()
+    if fallback.lower().endswith("@" + settings.staff_email_domain):
+        return fallback
+    return f"ops@{settings.staff_email_domain}"
+
+
+def close_pending_consents(conn, ticket: dict, *, staff_id: int | None, staff_email: str | None,
+                           client=None) -> None:
+    """Resolving a ticket ends consent requests that are still waiting, here and in Voushify.
+
+    POST /consent-requests/{id}/close. A Voushify miss does not undo the resolve: the local
+    request is already closed.
+    """
+    rows = conn.execute(
+        "UPDATE consent_requests SET status = 'closed', checked_at = now() "
+        "WHERE ticket_id = %s AND status = 'pending' RETURNING voushify_consent_id",
+        (ticket["id"],)).fetchall()
+    if not rows:
+        return
+    add_event(conn, ticket["id"], "consent_closed", "pending", "closed", staff_id)
+    if not staff_email:
+        return
+    from voushify_client import VoushifyError, get_voushify
+
+    client = client or get_voushify()
+    for row in rows:
+        try:
+            client.close_consent_request(row["voushify_consent_id"], staff_email=staff_email)
+        except VoushifyError:
+            logger.warning("Could not close Voushify consent %s", row["voushify_consent_id"], exc_info=True)
 
 
 def assign_waiting(conn) -> int:

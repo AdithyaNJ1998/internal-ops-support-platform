@@ -15,6 +15,7 @@ from security import create_token
 import categories
 from tickets import (add_event, auto_assign, attachment_file, attachments, customer_message, get_ticket,
                      save_images, set_status, ticket_out, timeline)
+from normalize import as_id, user_id_forms
 from voushify_client import VoushifyClient, VoushifyError, get_voushify
 
 router = APIRouter(prefix="/api/customer", tags=["Customer"])
@@ -70,8 +71,8 @@ def topics(
 @router.get("/tickets")
 def my_tickets(customer: Customer = Depends(current_customer)):
     with transaction() as conn:
-        rows = conn.execute("SELECT * FROM tickets WHERE customer_user_id = %s AND source = 'customer' ORDER BY updated_at DESC",
-                            (customer.user_id,)).fetchall()
+        rows = conn.execute("SELECT * FROM tickets WHERE customer_user_id = ANY(%s) AND source = 'customer' ORDER BY updated_at DESC",
+                            (user_id_forms(customer.user_id),)).fetchall()
     return {"items": [ticket_out(r, for_staff=False) for r in rows]}
 
 
@@ -103,7 +104,7 @@ def create_ticket(
         t = conn.execute(
             "INSERT INTO tickets (customer_user_id, customer_email, customer_name, topic, subject, description) "
             "VALUES (%s,%s,%s,%s,%s,%s) RETURNING *",
-            (customer.user_id, customer.email, customer.name, topic, subject.strip(), description.strip())).fetchone()
+            (as_id(customer.user_id), customer.email, customer.name, topic, subject.strip(), description.strip())).fetchone()
         add_event(conn, t["id"], "created", None, "open", None)
         save_images(conn, t["id"], images or [])
         auto_assign(conn, t)
@@ -208,8 +209,8 @@ def my_plan(customer: Customer = Depends(current_customer), client: VoushifyClie
     except VoushifyError as exc:
         raise voushify_http_error(exc)
     with transaction() as conn:
-        last = conn.execute("SELECT * FROM plan_change_requests WHERE customer_user_id = %s "
-                            "ORDER BY created_at DESC, id DESC LIMIT 1", (customer.user_id,)).fetchone()
+        last = conn.execute("SELECT * FROM plan_change_requests WHERE customer_user_id = ANY(%s) "
+                            "ORDER BY created_at DESC, id DESC LIMIT 1", (user_id_forms(customer.user_id),)).fetchone()
     return {"plan": plan, "can_request_upgrade": plan not in ABOVE_PRO and not (last and last["status"] == "pending"),
             "upgrade_to": UPGRADE_TO, "latest_request": _plan_request_out(last)}
 
@@ -228,10 +229,10 @@ def request_upgrade(body: PlanRequestBody, customer: Customer = Depends(current_
     if plan in ABOVE_PRO:
         raise HTTPException(status_code=409, detail=f"You are already on the {plan} plan.")
     with transaction() as conn:
-        if conn.execute("SELECT 1 FROM plan_change_requests WHERE customer_user_id = %s AND status = 'pending'",
-                        (customer.user_id,)).fetchone():
+        if conn.execute("SELECT 1 FROM plan_change_requests WHERE customer_user_id = ANY(%s) AND status = 'pending'",
+                        (user_id_forms(customer.user_id),)).fetchone():
             raise HTTPException(status_code=409, detail="You already have an upgrade request waiting for approval.")
         conn.execute("INSERT INTO plan_change_requests (customer_user_id, customer_email, customer_name, from_plan, "
                      "to_plan, note) VALUES (%s,%s,%s,%s,%s,%s)",
-                     (customer.user_id, customer.email, customer.name, plan, UPGRADE_TO, (body.note or "").strip() or None))
+                     (as_id(customer.user_id), customer.email, customer.name, plan, UPGRADE_TO, (body.note or "").strip() or None))
     return my_plan(customer, client)

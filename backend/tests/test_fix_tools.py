@@ -31,7 +31,7 @@ def test_merge_preview_and_run(client, api):
     assert mock.USERS["u_1002"]["account_status"] == "merged"
     # the ticket now belongs to the kept customer, with an event on its timeline
     d = client.get(f"/api/staff/tickets/{ref}", headers=sam).json()
-    assert d["customer_user_id"] == "u_1001"
+    assert d["customer_user_id"] == "1001"
     assert any(i["type"] == "event" and i["kind"] == "customer_merged" for i in d["timeline"])
     # logged, and cannot be done twice
     runs = client.get(f"{BASE}/runs", headers=sam).json()
