@@ -35,7 +35,7 @@ export function zonedToday() {
   return new Date(Date.UTC(year, month - 1, day, 12));
 }
 
-/** Readable duration: "10 min", "1 hr", "10.4 hrs", "1 day", "12 days". 24h and over rounds down to whole days. */
+/** Readable duration: "10 min", "1 hr", "10.4 hrs", "1 day 19 hrs", "12 days 12 hrs". Under 24h stays min/hrs; 24h+ is whole days plus remaining hours, omitting hours when 0. */
 export function formatDurationHours(hours: number | null | undefined) {
   if (hours == null || Number.isNaN(Number(hours))) return '-';
   const h = Math.max(0, Number(hours));
@@ -46,8 +46,16 @@ export function formatDurationHours(hours: number | null | undefined) {
     if (hoursRounded === 1) return '1 hr';
     return Number.isInteger(hoursRounded) ? `${hoursRounded} hrs` : `${hoursRounded.toFixed(1)} hrs`;
   }
-  const days = Math.floor(h / 24);
-  return days === 1 ? '1 day' : `${days} days`;
+  let days = Math.floor(h / 24);
+  let rem = Math.round(h - days * 24);
+  if (rem === 24) {
+    days += 1;
+    rem = 0;
+  }
+  const dayPart = days === 1 ? '1 day' : `${days} days`;
+  if (rem === 0) return dayPart;
+  const hourPart = rem === 1 ? '1 hr' : `${rem} hrs`;
+  return `${dayPart} ${hourPart}`;
 }
 
 export function age(iso: string, now = Date.now()) {
