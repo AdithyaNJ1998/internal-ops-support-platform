@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { request } from '../../apiClient';
 import OpsNav from '../../components/OpsNav';
-import { age, labelize } from '../../format';
+import { age, formatDurationHours, labelize } from '../../format';
 import { Link } from '../../router';
 import { can, useSession } from '../../session';
 import type { Overview as Data, StaffMember, Category } from '../../types';
@@ -117,11 +117,7 @@ export default function Overview({ embedded = false }: { embedded?: boolean } = 
 
             <Kpi
               label="Avg time to resolve"
-              value={
-                d.period_metrics.avg_resolve_hours == null
-                  ? '-'
-                  : `${d.period_metrics.avg_resolve_hours.toFixed(1)} h`
-              }
+              value={formatDurationHours(d.period_metrics.avg_resolve_hours)}
               sub={rangeLabel}
             />
 

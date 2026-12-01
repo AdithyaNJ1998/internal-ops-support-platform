@@ -7,7 +7,7 @@ import TicketFixTools from '../../components/TicketFixTools';
 import OpsNav from '../../components/OpsNav';
 import { EscalatedPill, ReopenPill, SourcePill, StatusPill, TopicPill } from '../../components/Pills';
 import { onTabListKey } from '../../a11y';
-import { formatDateTime, humanizeText, initials, labelize } from '../../format';
+import { formatDateTime, humanizeText, initials, labelize, withoutOpeningCopy } from '../../format';
 import { planLabel } from '../../plans';
 import { Link, useLocation } from '../../router';
 import { can, useSession } from '../../session';
@@ -169,7 +169,7 @@ function Body({ ticket, base, reload }: { ticket: StaffTicketDetail; base: strin
           <section className="card activity-card">
             <h3>Conversation and activity</h3>
             <ul className="activity">
-              {ticket.timeline.map((m) =>
+              {withoutOpeningCopy(ticket.description, ticket.timeline).map((m) =>
                 m.type === 'event' ? (
                   <li key={`e${m.id}`} className="activity-item activity-item--event">
                     <p className="small muted"><strong>{m.actor}</strong> · {eventText(m)} · {formatDateTime(m.created_at)}</p>

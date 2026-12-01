@@ -4,7 +4,7 @@ import { request, upload } from '../../apiClient';
 import CustomerNav from '../../components/CustomerNav';
 import Images from '../../components/Images';
 import { StatusPill } from '../../components/Pills';
-import { formatDate, formatDateTime, humanizeText } from '../../format';
+import { formatDate, formatDateTime, humanizeText, withoutOpeningCopy } from '../../format';
 import { autoResolveDays } from '../../publicConfig';
 import { Link } from '../../router';
 import type { Attachment, CustomerTicketDetail, Ticket } from '../../types';
@@ -111,7 +111,7 @@ function Detail({ reference, onChange }: { reference: string; onChange: () => vo
         </label>
       )}
       <ul className="conversation">
-        {d.timeline.map((m) => (
+        {withoutOpeningCopy(d.description, d.timeline).map((m) => (
           <li key={m.id} className={`activity-item ${m.author_type === 'user' ? 'activity-item--customer' : ''}`}>
             <div className="msg-meta">
               <strong>{m.author_type === 'user' ? 'You' : 'Voushify Support'}</strong>

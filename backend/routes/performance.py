@@ -18,7 +18,8 @@ from fastapi.responses import Response
 from config import report_tz_name
 from database import transaction
 from deps import Staff, require
-from permissions import owner_roles
+from format import format_duration_hours
+from permissions import owner_roles, role_label
 
 router = APIRouter(prefix="/api/staff", tags=["Performance"])
 # period -> (date_trunc unit, step, how many periods the CSV goes back by default, label)
@@ -74,6 +75,7 @@ def _rows(conn, period: str, n: int) -> list[dict]:
         if not (r["is_active"] or busy):  # switched-off staff only appear for periods they worked in
             continue
         r["avg_resolve_hours"] = float(r["avg_resolve_hours"]) if r["avg_resolve_hours"] is not None else None
+        r["role_label"] = role_label(r["role"])
         out.append(r)
     return out
 
@@ -86,7 +88,7 @@ def performance(period: str = Query("month", pattern=PERIOD_RE), staff: Staff = 
         open_now = {r["owner_id"]: r["n"] for r in conn.execute(
             "SELECT owner_id, count(*) AS n FROM tickets WHERE status <> 'resolved' AND owner_id IS NOT NULL "
             "GROUP BY owner_id")}
-    people = [{**{k: r[k] for k in ("id", "name", "role", *COLUMNS)}, "open_now": open_now.get(r["id"], 0)} for r in rows]
+    people = [{**{k: r[k] for k in ("id", "name", "role", "role_label", *COLUMNS)}, "open_now": open_now.get(r["id"], 0)} for r in rows]
     people.sort(key=lambda p: (-p["resolved"], -p["assigned"], p["name"]))
     return {"period": period, "period_start": rows[0]["period_start"].isoformat() if rows else None,
             "people": people, "can_export": staff.can("exportReports")}
@@ -102,12 +104,12 @@ def performance_csv(period: str = Query("month", pattern=PERIOD_RE), periods: in
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["Period", "Period start", "Staff member", "Role", "Tickets assigned", "Tickets resolved",
-                "Reopened after resolving", "Reopen rate %", "Public replies", "Internal notes", "Avg hours to resolve"])
+                "Reopened after resolving", "Reopen rate %", "Public replies", "Internal notes", "Avg time to resolve"])
     for r in rows:
         rate = round(100 * r["reopened"] / r["resolved"]) if r["resolved"] else ""
-        w.writerow([PERIODS[period][3], r["period_start"].isoformat(), r["name"], r["role"], r["assigned"], r["resolved"],
+        w.writerow([PERIODS[period][3], r["period_start"].isoformat(), r["name"], r["role_label"], r["assigned"], r["resolved"],
                     r["reopened"], rate, r["replies"], r["notes"],
-                    "" if r["avg_resolve_hours"] is None else r["avg_resolve_hours"]])
+                    "" if r["avg_resolve_hours"] is None else format_duration_hours(r["avg_resolve_hours"])])
     name = f"voushify-team-performance-{period}.csv"
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})

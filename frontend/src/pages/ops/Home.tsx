@@ -9,7 +9,7 @@ import { errText, useApi } from '../../useApi';
 import { usePageTitle } from '../../usePageTitle';
 
 // Home (Nov 3 meeting). Admin and Super Admin (permission viewBusinessReport) see the company report:
-// paying users, free vs paid plans, active users, monthly run rate, visits and the vouch lifecycle, live
+// paying users, free vs paid plans, active users, monthly run rate, visits and the voush lifecycle, live
 // from the Voushify API, with a period filter (daily, WTD, MTD, weekly, monthly) and a CSV export
 // (summary or detailed). "Custom dates" lets you pick any start and end date (up to 366 days) and view or
 // export exactly those days. Managers see the support ticket card only.
@@ -171,7 +171,7 @@ function CompanyReport({ tickets }: { tickets: React.ReactNode }) {
             <section className="card">
               <h3 className="card-title">Customers by plan (end of period)</h3>
               <Bars rows={Object.entries(d.by_plan)
-                .filter(([plan, n]) => plan.toLowerCase() !== 'free' && planLabel(plan) !== '-' && n > 0)
+                .filter(([plan, n]) => planLabel(plan) !== '-' && n > 0)
                 .map(([plan, n]) => ({
                   label: `${planLabel(plan)}${d.plan_prices[plan] ? ` ($${d.plan_prices[plan]}/mo)` : ''}`, count: n,
                   color: plan.toLowerCase() === 'student' ? 'var(--c-unassigned)' : 'var(--c-green)',
@@ -183,7 +183,7 @@ function CompanyReport({ tickets }: { tickets: React.ReactNode }) {
               <Bars rows={Object.entries(d.visits_by_type).map(([t, n]) => ({ label: cap(t), count: n, color: 'var(--c-progress)' }))} />
             </section>
             <section className="card">
-              <h3 className="card-title">Vouch requests</h3>
+              <h3 className="card-title">Voush requests</h3>
               <Bars rows={[
                 { label: 'Request sent', count: d.vouch_requests.sent ?? 0, color: 'var(--c-progress)' },
                 { label: 'Accepted', count: d.vouch_requests.accepted ?? 0, color: 'var(--c-unassigned)' },

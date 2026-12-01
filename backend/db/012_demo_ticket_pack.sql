@@ -44,7 +44,6 @@ BEGIN
           CASE WHEN rate IS NULL THEN NULL ELSE resolved + interval '2 hours' END)
   RETURNING id INTO t;
   INSERT INTO ticket_events (ticket_id, kind, new_value, created_at) VALUES (t, 'created', 'open', created);
-  INSERT INTO ticket_messages (ticket_id, author_type, body, created_at) VALUES (t, 'user', descr, created);
   IF owner_id IS NOT NULL THEN
     INSERT INTO ticket_events (ticket_id, kind, new_value, created_at)
     VALUES (t, 'owner_changed', (SELECT s.name FROM staff s WHERE s.id = owner_id), created + interval '1 minute');

@@ -4,12 +4,12 @@ import OpsNav from '../../components/OpsNav';
 import { can, useSession } from '../../session';
 import { errText, useApi } from '../../useApi';
 import { usePageTitle } from '../../usePageTitle';
-import { zonedToday } from '../../format';
+import { formatDurationHours, zonedToday } from '../../format';
 
 // Reports by staff member and by category (Reda, 27 Oct). Any date range; CSV for whoever has
 // "Export reports" (Super Admin by default). Numbers come from /api/staff/reports.
 interface Base { resolved: number; reopened: number; avg_resolve_hours: number | null; thumbs_up: number; thumbs_down: number; satisfaction: number | null }
-interface AgentRow extends Base { id: number; name: string; role: string; assigned: number; replies: number; notes: number; open_now: number }
+interface AgentRow extends Base { id: number; name: string; role: string; role_label: string; assigned: number; replies: number; notes: number; open_now: number }
 interface CategoryRow extends Base { key: string; label: string; group_label: string; created: number; open_now: number }
 interface Report { date_from: string; date_to: string; by_agent: AgentRow[]; by_category: CategoryRow[]; can_export: boolean }
 
@@ -33,9 +33,7 @@ const PERIODS = [
   ['day', 'Daily (last 30 days)'], ['week', 'Weekly (last 12 weeks)'], ['month', 'Monthly (last 12 months)'],
   ['quarter', 'Quarterly (last 8 quarters)'], ['year', 'Yearly (last 3 years)'],
 ];
-const hours = (h: number | null) => (h == null ? '-' : `${h.toFixed(1)} h`);
 const sat = (r: Base) => (r.satisfaction == null ? <span className="muted">-</span> : <>{r.satisfaction}% <span className="muted small">({r.thumbs_up}👍 {r.thumbs_down}👎)</span></>);
-const roleLabel = (r: string) => (r === 'superadmin' ? 'Super Admin' : r.charAt(0).toUpperCase() + r.slice(1));
 
 export default function Reports() {
   usePageTitle('Reports', 'Voushify Ops');
@@ -103,11 +101,11 @@ export default function Reports() {
                   <tbody>
                     {d.by_agent.map((a) => (
                       <tr key={a.id}>
-                        <td>{a.name}<div className="muted small">{roleLabel(a.role)}</div></td>
+                        <td>{a.name}<div className="muted small">{a.role_label || a.role}</div></td>
                         <td className="num">{a.assigned}</td>
                         <td><span className="perf-bar"><span className="bar-track"><span className="bar-fill" style={{ width: `${(a.resolved / max) * 100}%` }} /></span><strong>{a.resolved}</strong></span></td>
                         <td className="num">{a.reopened}</td>
-                        <td className="num">{hours(a.avg_resolve_hours)}</td><td>{sat(a)}</td><td className="num">{a.replies}</td>
+                        <td className="num">{formatDurationHours(a.avg_resolve_hours)}</td><td>{sat(a)}</td><td className="num">{a.replies}</td>
                         <td className="num">{a.notes}</td><td className="num">{a.open_now}</td>
                       </tr>
                     ))}
@@ -128,7 +126,7 @@ export default function Reports() {
                       <tr key={c.key}>
                         <td>{c.label}<div className="muted small">{c.group_label}</div></td>
                         <td className="num">{c.created}</td><td className="num">{c.resolved}</td><td className="num">{c.reopened}</td>
-                        <td className="num">{c.open_now}</td><td className="num">{hours(c.avg_resolve_hours)}</td><td>{sat(c)}</td>
+                        <td className="num">{c.open_now}</td><td className="num">{formatDurationHours(c.avg_resolve_hours)}</td><td>{sat(c)}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -180,7 +180,7 @@ def export_csv(period: str = Query("mtd", pattern=PERIOD_PATTERN), kind: str = Q
         for t, n in r["visits_by_type"].items():
             w.writerow([f"Visits: {t}", n, "", ""])
         for s, n in r["vouch_requests"].items():
-            w.writerow([f"Vouch requests: {s}", n, "", ""])
+            w.writerow([f"Voush requests: {s}", n, "", ""])
         w.writerow(["Support tickets created", r["tickets"]["created"], "", ""])
         w.writerow(["Support tickets resolved", r["tickets"]["resolved"], "", ""])
     else:
@@ -189,7 +189,7 @@ def export_csv(period: str = Query("mtd", pattern=PERIOD_PATTERN), kind: str = Q
         vr = list(r["vouch_requests"])
         w.writerow(["Date", "Active users", "New sign-ups", "Paying users", *[f"Users {p}" for p in plans],
                     "Monthly run rate (USD)", "Visits", *[f"Visits {t}" for t in vt],
-                    *[f"Vouch requests {s}" for s in vr], "Tickets created", "Tickets resolved"])
+                    *[f"Voush requests {s}" for s in vr], "Tickets created", "Tickets resolved"])
         for d in r["daily"]:
             w.writerow([d["date"], d["active_users"], d["new_signups"], d["paying_users"],
                         *[d["by_plan"].get(p, 0) for p in plans], d["mrr"], d["visits"],
